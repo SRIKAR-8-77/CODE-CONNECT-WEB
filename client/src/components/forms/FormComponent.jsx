@@ -48,7 +48,8 @@ function FormComponent() {
                 socket.once(ACTIONS.ROOM_CREATED, ({ roomId, password }) => {
                     // store created room so admin can see credentials
                     setCreatedRoom({ roomId, password })
-                    setCurrentUser({ ...currentUser, roomId, password })
+                    // IMPORTANT: Set isAdmin: true here so EditorPage knows to render AdminPanel
+                    setCurrentUser({ ...currentUser, roomId, password, isAdmin: true })
                     toast.dismiss()
                     toast.success('Room created — share credentials with candidates')
                 })
@@ -87,7 +88,7 @@ function FormComponent() {
             return
         }
         // verify token first
-        ;(async () => {
+        ; (async () => {
             try {
                 const API_BASE = import.meta.env.VITE_BACKEND_URL || ''
                 const verifyRes = await fetch(`${API_BASE}/api/auth/verify`, {
@@ -135,18 +136,20 @@ function FormComponent() {
 
         const isRedirect = sessionStorage.getItem("redirect") || false
 
-        if (status === UserStatus.JOINED && !isRedirect) {
+        if (status === UserStatus.JOINED) {
             const username = currentUser.username
-            sessionStorage.setItem("redirect", true)
-            navigate(`/editor/${currentUser.roomId}`, {
-                state: {
-                    username,
-                },
-            })
-        } else if (status === UserStatus.JOINED && isRedirect) {
+            // Only navigate if we haven't already
+            if (!location.pathname.startsWith('/editor')) {
+                sessionStorage.setItem("redirect", true)
+                navigate(`/editor/${currentUser.roomId}`, {
+                    state: {
+                        username,
+                    },
+                })
+            }
+        } else if (isRedirect && status === UserStatus.DISCONNECTED) {
+            // handle reload case or redirect back
             sessionStorage.removeItem("redirect")
-            socket.disconnect()
-            socket.connect()
         }
     }, [currentUser, location.state?.redirect, navigate, socket, status])
 
@@ -158,8 +161,8 @@ function FormComponent() {
             </p>
             <div className="flex w-full flex-col gap-4">
                 <div className="flex gap-2">
-                    <button className={`px-3 py-2 rounded ${mode==='join'? 'bg-primary text-black':'bg-transparent'}`} onClick={() => setMode('join')}>Join Room</button>
-                    <button className={`px-3 py-2 rounded ${mode==='create'? 'bg-primary text-black':'bg-transparent'}`} onClick={() => setMode('create')}>Create Room</button>
+                    <button className={`px-3 py-2 rounded ${mode === 'join' ? 'bg-primary text-black' : 'bg-transparent'}`} onClick={() => setMode('join')}>Join Room</button>
+                    <button className={`px-3 py-2 rounded ${mode === 'create' ? 'bg-primary text-black' : 'bg-transparent'}`} onClick={() => setMode('create')}>Create Room</button>
                 </div>
                 {mode === 'join' ? (
                     <form onSubmit={joinRoom} className="flex w-full flex-col gap-4">

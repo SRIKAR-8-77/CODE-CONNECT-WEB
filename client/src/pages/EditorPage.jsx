@@ -25,20 +25,33 @@ function EditorPage() {
     const location = useLocation()
 
     useEffect(() => {
-        if (currentUser.username.length > 0) return
-        const username = location.state?.username
-        if (username === undefined) {
-            navigate("/", {
-                state: { roomId },
-            })
-        } else {
-            const user = { username, roomId }
-            setCurrentUser(user)
-            // attempt to re-join using token if available
-            socket.emit(ACTIONS.JOIN_ROOM, { token: currentUser.token || null, roomId, password: currentUser.password || '' })
+        // If we have a current user with a room ID matching the URL, we might be good
+        if (currentUser.username && currentUser.roomId === roomId) return
+
+        // If reloading, we lose state. Try to recover from local storage or prompt re-join
+        const storedToken = localStorage.getItem('token')
+
+        // If we have no user state but we have a roomId param, we are likely reloading or navigating directly
+        // We shouldn't kick them out immediately, but we need to re-establish identity
+        if (!currentUser.username) {
+            const locationStateUsername = location.state?.username
+            if (locationStateUsername) {
+                // We came from the form, re-hydrate
+                const user = { username: locationStateUsername, roomId }
+                setCurrentUser(prev => ({ ...prev, ...user }))
+                socket.emit(ACTIONS.JOIN_ROOM, { token: storedToken, roomId, password: currentUser.password || '' })
+            } else {
+                // Direct access or reload without state -> redirect to home to join properly
+                // But preserve the roomId so they can easily join back
+                navigate("/", {
+                    state: { roomId },
+                })
+            }
         }
     }, [
         currentUser.username,
+        currentUser.roomId,
+        currentUser.password,
         location.state?.username,
         navigate,
         roomId,
