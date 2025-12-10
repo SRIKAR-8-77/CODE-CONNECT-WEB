@@ -18,6 +18,21 @@ const ACTIONS = {
     REQUEST_DRAWING: "request-drawing",
     SYNC_DRAWING: "sync-drawing",
     DRAWING_UPDATE: "drawing-update",
+    // Room & auth actions
+    CREATE_ROOM: "create-room",
+    ROOM_CREATED: "room-created",
+    JOIN_ROOM: "join-room",
+    JOIN_ACCEPTED: "join-accepted",
+    ROOM_CLOSED: "room-closed",
+    END_ROOM: "end-room",
+    SUBMIT_QUESTION: "submit-question",
+    NEW_QUESTION: "new-question",
+    SUBMIT_CODE: "submit-code",
+    SUBMISSION_RECEIVED: "submission-received",
+    REQUEST_ANALYSIS: "request-analysis",
+    REQUEST_GENERATE: "request-generate",
+    GENERATION_FAILED: "generation-failed",
+    ANALYSIS_COMPLETE: "analysis-complete",
 }
 
 export default ACTIONS

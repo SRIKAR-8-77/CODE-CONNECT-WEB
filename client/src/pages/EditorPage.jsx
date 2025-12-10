@@ -2,6 +2,7 @@
 import SplitterComponent from "@/components/SplitterComponent"
 import ConnectionStatusPage from "@/components/connection/ConnectionStatusPage"
 import EditorComponent from "@/components/editor/EditorComponent"
+import AdminPanel from "@/components/editor/AdminPanel"
 import Sidebar from "@/components/sidebar/Sidebar"
 import useAppContext from "@/hooks/useAppContext"
 import useFullScreen from "@/hooks/useFullScreen"
@@ -33,7 +34,8 @@ function EditorPage() {
         } else {
             const user = { username, roomId }
             setCurrentUser(user)
-            socket.emit(ACTIONS.JOIN_REQUEST, user)
+            // attempt to re-join using token if available
+            socket.emit(ACTIONS.JOIN_ROOM, { token: currentUser.token || null, roomId, password: currentUser.password || '' })
         }
     }, [
         currentUser.username,
@@ -51,7 +53,7 @@ function EditorPage() {
     return (
         <SplitterComponent>
             <Sidebar />
-            <EditorComponent />
+            {currentUser?.isAdmin ? <AdminPanel /> : <EditorComponent />}
         </SplitterComponent>
     )
 }

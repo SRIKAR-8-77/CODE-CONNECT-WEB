@@ -2,8 +2,8 @@ import useAppContext from "@/hooks/useAppContext"
 import useSocket from "@/hooks/useSocket"
 import ACTIONS from "@/utils/actions"
 import UserStatus from "@/utils/status"
-import { useEffect, useRef } from "react"
-import { toast } from "react-hot-toast"
+import { useEffect, useRef, useState } from "react"
+import toast from "react-hot-toast"
 import { useLocation, useNavigate } from "react-router-dom"
 import { v4 as uuidv4 } from "uuid"
 
@@ -15,15 +15,50 @@ function FormComponent() {
     const navigate = useNavigate()
 
     const createNewRoomId = () => {
+        // create a local room id placeholder; actual room creation happens on server
         setCurrentUser({ ...currentUser, roomId: uuidv4() })
-        toast.success("Created a new Room Id")
+        toast.success('Created a new Room Id')
         usernameRef.current.focus()
     }
 
-    const handleInputChanges = (e) => {
-        const name = e.target.name
-        const value = e.target.value
-        setCurrentUser({ ...currentUser, [name]: value })
+    const [mode, setMode] = useState('join') // 'join' or 'create'
+    const [createdRoom, setCreatedRoom] = useState(null)
+
+    const createRoom = (e) => {
+        e?.preventDefault()
+        if (!currentUser.token) {
+            toast.error('Please login first')
+            return
+        }
+        // verify token with backend before attempting to create
+        (async () => {
+            try {
+                const API_BASE = import.meta.env.VITE_BACKEND_URL || ''
+                const verifyRes = await fetch(`${API_BASE}/api/auth/verify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: currentUser.token })
+                })
+                if (!verifyRes.ok) {
+                    toast.error('Authentication expired. Please login again.')
+                    setStatus(UserStatus.INITIAL)
+                    return
+                }
+                // proceed to create room
+                socket.once(ACTIONS.ROOM_CREATED, ({ roomId, password }) => {
+                    // store created room so admin can see credentials
+                    setCreatedRoom({ roomId, password })
+                    setCurrentUser({ ...currentUser, roomId, password })
+                    toast.dismiss()
+                    toast.success('Room created — share credentials with candidates')
+                })
+                socket.emit(ACTIONS.CREATE_ROOM, { token: currentUser.token })
+                toast.loading('Creating room...')
+            } catch (err) {
+                console.error('Create-room verify failed', err)
+                toast.error('Failed to verify authentication')
+            }
+        })()
     }
 
     const validateForm = () => {
@@ -47,9 +82,39 @@ function FormComponent() {
         e.preventDefault()
         if (status === UserStatus.ATTEMPTING_JOIN) return
         if (!validateForm()) return
-        toast.loading("Joining room...")
-        setStatus(UserStatus.ATTEMPTING_JOIN)
-        socket.emit(ACTIONS.JOIN_REQUEST, currentUser)
+        if (!currentUser.token) {
+            toast.error('Please login first')
+            return
+        }
+        // verify token first
+        ;(async () => {
+            try {
+                const API_BASE = import.meta.env.VITE_BACKEND_URL || ''
+                const verifyRes = await fetch(`${API_BASE}/api/auth/verify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: currentUser.token })
+                })
+                if (!verifyRes.ok) {
+                    toast.error('Authentication expired. Please login again.')
+                    setStatus(UserStatus.INITIAL)
+                    return
+                }
+                toast.loading('Joining room...')
+                setStatus(UserStatus.ATTEMPTING_JOIN)
+                // require password for room join (server expects token + password)
+                socket.emit(ACTIONS.JOIN_ROOM, { token: currentUser.token, roomId: currentUser.roomId, password: currentUser.password || '' })
+            } catch (err) {
+                console.error('Join verify failed', err)
+                toast.error('Failed to verify authentication')
+            }
+        })()
+    }
+
+    const handleInputChanges = (e) => {
+        const name = e.target.name
+        const value = e.target.value
+        setCurrentUser({ ...currentUser, [name]: value })
     }
 
     useEffect(() => {
@@ -91,37 +156,85 @@ function FormComponent() {
             <p className="mb-4 text-center md:mb-8">
                 {"Code, Chat, Collaborate. It's All in Connect."}
             </p>
-            <form onSubmit={joinRoom} className="flex w-full flex-col gap-4">
-                <input
-                    type="text"
-                    name="roomId"
-                    placeholder="Room Id"
-                    className="w-full rounded-md border border-gray-500 bg-darkHover px-3 py-3 focus:outline-none"
-                    onChange={handleInputChanges}
-                    value={currentUser.roomId}
-                />
-                <input
-                    type="text"
-                    name="username"
-                    placeholder="Username"
-                    className="w-full rounded-md border border-gray-500 bg-darkHover px-3 py-3 focus:outline-none"
-                    onChange={handleInputChanges}
-                    value={currentUser.username}
-                    ref={usernameRef}
-                />
+            <div className="flex w-full flex-col gap-4">
+                <div className="flex gap-2">
+                    <button className={`px-3 py-2 rounded ${mode==='join'? 'bg-primary text-black':'bg-transparent'}`} onClick={() => setMode('join')}>Join Room</button>
+                    <button className={`px-3 py-2 rounded ${mode==='create'? 'bg-primary text-black':'bg-transparent'}`} onClick={() => setMode('create')}>Create Room</button>
+                </div>
+                {mode === 'join' ? (
+                    <form onSubmit={joinRoom} className="flex w-full flex-col gap-4">
+                        <input
+                            type="text"
+                            name="roomId"
+                            placeholder="Room Id"
+                            className="w-full rounded-md border border-gray-500 bg-darkHover px-3 py-3 focus:outline-none"
+                            onChange={handleInputChanges}
+                            value={currentUser.roomId}
+                        />
+                        <input
+                            type="password"
+                            name="password"
+                            placeholder="Room Password"
+                            className="w-full rounded-md border border-gray-500 bg-darkHover px-3 py-3 focus:outline-none"
+                            onChange={handleInputChanges}
+                            value={currentUser.password || ''}
+                        />
+                        <input
+                            type="text"
+                            name="username"
+                            placeholder="Username"
+                            className="w-full rounded-md border border-gray-500 bg-darkHover px-3 py-3 focus:outline-none"
+                            onChange={handleInputChanges}
+                            value={currentUser.username}
+                            ref={usernameRef}
+                        />
+                        <button
+                            type="submit"
+                            className="mt-2 w-full rounded-md bg-primary px-8 py-3 text-lg font-semibold text-black"
+                        >
+                            Join
+                        </button>
+                    </form>
+                ) : (
+                    <form onSubmit={createRoom} className="flex w-full flex-col gap-4">
+                        <input
+                            type="text"
+                            name="username"
+                            placeholder="Admin Username"
+                            className="w-full rounded-md border border-gray-500 bg-darkHover px-3 py-3 focus:outline-none"
+                            onChange={handleInputChanges}
+                            value={currentUser.username}
+                            ref={usernameRef}
+                        />
+                        <button type="submit" className="mt-2 w-full rounded-md bg-primary px-8 py-3 text-lg font-semibold text-black">Create Room</button>
+                    </form>
+                )}
+                {createdRoom && (
+                    <div className="mt-4 w-full rounded-md border border-gray-600 bg-dark p-4">
+                        <h3 className="mb-2 font-semibold">Room created</h3>
+                        <div className="mb-2">Room Id: <code className="ml-2">{createdRoom.roomId}</code>
+                            <button className="ml-2 underline" onClick={() => navigator.clipboard.writeText(createdRoom.roomId)}>Copy</button>
+                        </div>
+                        <div className="mb-3">Password: <code className="ml-2">{createdRoom.password}</code>
+                            <button className="ml-2 underline" onClick={() => navigator.clipboard.writeText(createdRoom.password)}>Copy</button>
+                        </div>
+                        <div className="flex gap-2">
+                            <button className="rounded bg-primary px-4 py-2 text-black" onClick={() => {
+                                // navigate into editor as admin
+                                setStatus(UserStatus.JOINED)
+                                navigate(`/editor/${createdRoom.roomId}`, { state: { username: currentUser.username } })
+                            }}>Enter Room</button>
+                            <button className="rounded px-4 py-2 border" onClick={() => setCreatedRoom(null)}>Dismiss</button>
+                        </div>
+                    </div>
+                )}
                 <button
-                    type="submit"
-                    className="mt-2 w-full rounded-md bg-primary px-8 py-3 text-lg font-semibold text-black"
+                    className="cursor-pointer select-none underline"
+                    onClick={createNewRoomId}
                 >
-                    Join
+                    Generate Unique Room Id
                 </button>
-            </form>
-            <button
-                className="cursor-pointer select-none underline"
-                onClick={createNewRoomId}
-            >
-                Generate Unique Room Id
-            </button>
+            </div>
         </div>
     )
 }

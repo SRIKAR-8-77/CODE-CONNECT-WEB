@@ -256,7 +256,7 @@ import JSZip from "jszip"
 import langMap from "lang-map"
 import PropTypes from "prop-types"
 import { createContext, useCallback, useEffect, useState } from "react"
-import { toast } from "react-hot-toast"
+import toast from "react-hot-toast"
 import { v4 as uuidv4 } from "uuid"
 // import "../../index.css";
 
@@ -403,18 +403,27 @@ const clearHighlights = useCallback(() => {
     }
 
     const handleUserJoined = useCallback(
-        ({ user }) => {
-            toast.success(`${user.username} joined the room`)
-            // send the code and drawing data to the server
-            socket.emit(ACTIONS.SYNC_FILES, {
-                files,
-                currentFile,
-                socketId: user.socketId,
-            })
-            socket.emit(ACTIONS.SYNC_DRAWING, {
-                drawingData,
-                socketId: user.socketId,
-            })
+        (payload) => {
+            // payload may be { user } or { username }
+            const user = payload?.user || (payload?.username ? { username: payload.username, socketId: payload.socketId } : null)
+            if (!user) {
+                console.warn('handleUserJoined: missing user payload', payload)
+                return
+            }
+            const username = user.username || 'Unknown'
+            toast.success(`${username} joined the room`)
+            // send the code and drawing data to the server if we have a socketId
+            if (user.socketId) {
+                socket.emit(ACTIONS.SYNC_FILES, {
+                    files,
+                    currentFile,
+                    socketId: user.socketId,
+                })
+                socket.emit(ACTIONS.SYNC_DRAWING, {
+                    drawingData,
+                    socketId: user.socketId,
+                })
+            }
 
             setUsers((pre) => {
                 return [...pre, user]

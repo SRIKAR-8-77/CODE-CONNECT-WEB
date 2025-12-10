@@ -3,10 +3,12 @@ import Toast from "./components/toast/Toast"
 import HomePage from "./pages/HomePage"
 import EditorPage from "./pages/EditorPage"
 import GitHubCorner from "./components/GitHubCorner"
+import LogoutButton from "./components/common/LogoutButton"
 
 function App() {
     return (
         <>
+            <LogoutButton />
             <Router>
                 <Routes>
                     <Route path="/" element={<HomePage />} />
